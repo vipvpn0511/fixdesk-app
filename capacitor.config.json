@@ -1,0 +1,11 @@
+{
+  "appId": "com.mobilerepair.manager",
+  "appName": "Fix Desk",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_icon_config",
+      "iconColor": "#4F9CFF"
+    }
+  }
+}
