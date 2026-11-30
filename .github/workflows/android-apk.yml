@@ -11,13 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check files
-        run: |
-          ls -la
-          for f in package.json capacitor.config.json www/index.html; do
-            [ -f "$f" ] || { echo "MISSING: $f"; exit 1; }
-          done
-
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -27,16 +20,87 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Prepare Android project
+      - name: Create project files if missing
+        run: |
+          test -f www/index.html || { echo "www/index.html not found"; exit 1; }
+          if [ ! -f package.json ]; then
+          cat > package.json <<'EOF1'
+          {
+            "name": "fixdesk",
+            "version": "2.0.0",
+            "private": true,
+            "dependencies": {
+              "@capacitor/android": "6.2.1",
+              "@capacitor/core": "6.2.1",
+              "@capacitor/filesystem": "6.0.2",
+              "@capacitor/local-notifications": "6.0.2",
+              "@capacitor/share": "6.0.2"
+            },
+            "devDependencies": {
+              "@capacitor/cli": "6.2.1"
+            }
+          }
+          EOF1
+          fi
+          if [ ! -f capacitor.config.json ]; then
+          cat > capacitor.config.json <<'EOF2'
+          {
+            "appId": "com.mobilerepair.manager",
+            "appName": "Fix Desk",
+            "webDir": "www",
+            "plugins": {
+              "LocalNotifications": {
+                "smallIcon": "ic_stat_icon_config",
+                "iconColor": "#4F9CFF"
+              }
+            }
+          }
+          EOF2
+          fi
+
+      - name: Add Android platform
         run: |
           npm install
-          npx cap add android
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
           npx cap sync android
-          if [ -d android-icons ]; then cp -r android-icons/. android/app/src/main/res/; fi
-          M=android/app/src/main/AndroidManifest.xml
-          for P in POST_NOTIFICATIONS RECEIVE_BOOT_COMPLETED; do
-            grep -q "$P" $M || sed -i "0,/<application/s//<uses-permission android:name=\"android.permission.$P\" \/>\n    <application/" $M
-          done
+
+      - name: Android permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          for perm in ["android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED"]:
+              tag = '<uses-permission android:name="%s" />' % perm
+              if perm not in s:
+                  s = s.replace("<application", tag + "\n    <application", 1)
+          p.write_text(s)
+          PY
+
+      - name: App icons
+        continue-on-error: true
+        run: |
+          RES=android/app/src/main/res
+          if [ -d android-icons ]; then
+            cp -r android-icons/. "$RES"/
+          else
+            python3 -m pip install --quiet pillow
+            python3 - <<'PY'
+          from PIL import Image
+          import os
+          res = "android/app/src/main/res"
+          src = Image.open("www/icon-512.png").convert("RGBA")
+          mask = Image.open("www/icon-maskable-512.png").convert("RGBA")
+          for d, size, fg in [("mdpi", 48, 108), ("hdpi", 72, 162), ("xhdpi", 96, 216), ("xxhdpi", 144, 324), ("xxxhdpi", 192, 432)]:
+              folder = os.path.join(res, "mipmap-" + d)
+              os.makedirs(folder, exist_ok=True)
+              src.resize((size, size), Image.LANCZOS).save(os.path.join(folder, "ic_launcher.png"))
+              src.resize((size, size), Image.LANCZOS).save(os.path.join(folder, "ic_launcher_round.png"))
+              mask.resize((fg, fg), Image.LANCZOS).save(os.path.join(folder, "ic_launcher_foreground.png"))
+          PY
+          fi
 
       - name: Build debug APK
         working-directory: android
