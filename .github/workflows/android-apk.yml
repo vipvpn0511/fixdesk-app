@@ -20,10 +20,19 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Create project files if missing
+      - name: Prepare project files
         run: |
-          test -f www/index.html || { echo "www/index.html not found"; exit 1; }
-          if [ ! -f package.json ]; then
+          if [ ! -f www/index.html ]; then
+            if [ -f index.html ]; then
+              mkdir -p www
+              for f in index.html sw.js welcome.jpg manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png; do
+                if [ -f "$f" ]; then cp "$f" www/; fi
+              done
+            else
+              echo "index.html not found (neither www/index.html nor ./index.html)"; ls -la; exit 1
+            fi
+          fi
+          if true; then
           cat > package.json <<'EOF1'
           {
             "name": "fixdesk",
@@ -42,7 +51,7 @@ jobs:
           }
           EOF1
           fi
-          if [ ! -f capacitor.config.json ]; then
+          if true; then
           cat > capacitor.config.json <<'EOF2'
           {
             "appId": "com.mobilerepair.manager",
@@ -114,3 +123,4 @@ jobs:
           name: FixDesk-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          
